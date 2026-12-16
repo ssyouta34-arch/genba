@@ -33,7 +33,14 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
 <details><summary>工事の追加・名前変更・削除</summary><p><input id="jn" placeholder="工事名称" aria-label="工事名称" style="width:100%"></p>
 <button id="jc" type="button">今の手順をコピーして追加</button> <button id="je" type="button">空で追加</button> <button id="jr" type="button">名前を変更</button> <button id="jd" type="button">この工事を削除</button></details></div>
 <nav id="cd" style="flex-wrap:wrap;margin-bottom:0"></nav>
-<nav><button id="t0" aria-pressed="true">作業手順</button><button id="t1" aria-pressed="false">持ち物</button><button id="t2" aria-pressed="false">手持ち工具</button></nav>
+<nav><button id="t3" aria-pressed="true">概要</button><button id="t0" aria-pressed="false">作業手順</button><button id="t1" aria-pressed="false">持ち物</button><button id="t2" aria-pressed="false">手持ち工具</button></nav>
+<div id="ov">
+<div id="om" class="row" style="display:block;white-space:pre-wrap"></div>
+<details><summary>概要を編集</summary><p>作業名や「札掛」と書くと、その詳細へのリンクになります。</p><textarea id="memo" rows="6" style="width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px"></textarea></details>
+<h2>作業の流れ（押すと詳細）</h2><div id="flow"></div>
+<h2 id="fh">札掛の場所</h2><div id="fl"></div>
+<form id="ff" style="display:grid;gap:6px"><input id="fp" placeholder="掛ける場所" required><input id="fx" placeholder="札の内容・メモ"><button>場所を追加</button></form>
+</div>
 <div id="list"></div>
 <div id="own" hidden><form id="af" style="display:flex;gap:8px"><input id="an" placeholder="工具名" aria-label="工具名" style="flex:1;min-width:0"><button>追加</button></form>
 <p id="oc"></p><div id="ol"></div>
@@ -71,7 +78,7 @@ const init=[
 [3,"最終確認・写真撮影",15,"チェック表、スマホ","寸法、ガタつき、締付けを確認"],
 [3,"片付け・清掃・工具の数量確認",30,"ほうき、掃除機、廃材袋","忘れ物と廃材の持帰り"]
 ].map((a,i)=>({id:"s"+i,p:a[0],t:a[1],m:a[2],g:a[3],n:a[4],d:false}));
-let S={steps:init,got:{}},tab=0,edit=null,ready=false;
+let S={steps:init,got:{}},tab=3,edit=null,ready=false;
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 function save(){
@@ -90,8 +97,9 @@ const has=x=>(S.own||[]).find(o=>{const a=norm(o),b=norm(x);return a===b||(b.len
 let photos=[];
 const count=id=>photos.filter(p=>p.step===id).length;
 const vis=()=>S.steps.filter(s=>!s.w||(S.sel||[]).includes(s.w));
-const pick=()=>({id:S.id,name:S.name,steps:S.steps,got:S.got,sel:S.sel||[]});
-const fix=()=>{S.id=S.id||"j0";S.name=S.name||"取付・据付（基本）";S.others=S.others||[];S.sel=S.sel||[]};
+const pick=()=>({id:S.id,name:S.name,steps:S.steps,got:S.got,sel:S.sel||[],memo:S.memo||"",fuda:S.fuda||[]});
+const fix=()=>{S.id=S.id||"j0";S.name=S.name||"取付・据付（基本）";S.others=S.others||[];S.sel=S.sel||[];S.memo=S.memo||"";S.fuda=S.fuda||[]};
+const link=(label,go)=>{const a=el("button",label);a.type="button";a.style.cssText="border:0;background:none;padding:2px;text-decoration:underline;text-align:left";a.onclick=go;return a};
 function jobs(){
  fix();const j=$("js");j.textContent="";
  [pick(),...S.others].sort((a,b)=>a.name.localeCompare(b.name,"ja")).forEach(x=>{const o=el("option",x.name);o.value=x.id;j.append(o)});j.value=S.id;
@@ -106,7 +114,8 @@ function draw(){
  $("sum").textContent=`${done} / ${V.length} 完了　残り約${Math.floor(left/60)}時間${left%60}分`;
  $("bar").value=V.length?done/V.length:0;const next=V.slice().sort((a,b)=>a.p-b.p).find(s=>!s.d);let no=0;
  $("own").hidden=tab!==2;
-if(tab===2){
+$("ov").hidden=tab!==3;
+ if(tab===3)overview(V);else if(tab===2){
   const a=S.own||[];$("oc").textContent=a.length?`登録数：${a.length}件`:"まだ登録がありません。工具名を入れて追加してください。";$("ol").textContent="";
   a.forEach(x=>{const w=el("div",null,"row"),b=el("button","削除");b.type="button";w.append(el("div",x),b);
    b.onclick=()=>{if(b.textContent==="削除"){b.textContent="もう一度押すと削除";return}S.own=S.own.filter(o=>o!==x);save();draw()};$("ol").append(w)});
@@ -127,10 +136,33 @@ if(tab===2){
     else $("del").textContent="この作業を削除";
     $("form").scrollIntoView()};
    const c=el("button",`写真${count(s.id)?"("+count(s.id)+")":""}`);c.onclick=()=>openPhotos(s);
-   const k=el("span");k.style.cssText="display:grid;gap:6px;align-content:start";k.append(b,c);r.append(k);L.append(r);
+   const k=el("span");k.style.cssText="display:grid;gap:6px;align-content:start";k.append(b,c);r.append(k);r.id="r-"+s.id;L.append(r);
   });
  });
- $("form").hidden=!!tab;
+ $("form").hidden=tab!==0;
+}
+function show_(t){tab=t;[0,1,2,3].forEach(j=>$("t"+j).setAttribute("aria-pressed",t===j));draw()}
+function go(id){show_(0);const e=$("r-"+id);if(e){e.style.outline="3px solid var(--mark)";e.scrollIntoView({block:"center"})}}
+const toFuda=()=>{show_(3);$("fh").scrollIntoView()};
+function overview(V){
+ if(document.activeElement!==$("memo"))$("memo").value=S.memo;
+ const m=$("om");m.textContent="";
+ const names=[...V.map(s=>[s.t,()=>go(s.id)]),["札掛",toFuda]].filter(x=>x[0]).sort((a,b)=>b[0].length-a[0].length);
+ let t=S.memo,plain="";
+ if(!t)m.textContent="概要は下の「概要を編集」から入力します。";
+ while(t){const hit=names.find(x=>t.startsWith(x[0]));
+  if(hit){m.append(plain,link(hit[0],hit[1]));plain="";t=t.slice(hit[0].length)}else{plain+=t[0];t=t.slice(1)}}
+ m.append(plain);
+ const f=$("flow");f.textContent="";let no=0;
+ P.forEach((name,i)=>{const a=V.filter(s=>s.p===i);if(!a.length)return;const d=el("div",null,"row"),b=el("div");b.append(el("b",name));
+  a.forEach(s=>{const l=link(`${++no}. ${s.t}${s.d?"　✓":""}`,()=>go(s.id));l.style.display="block";b.append(l)});d.append(b);f.append(d)});
+ const L=$("fl");L.textContent="";
+ $("fh").textContent=`札掛の場所（掛けたまま ${S.fuda.filter(x=>x.on&&!x.off).length}件）`;
+ S.fuda.forEach(x=>{const d=el("div",null,"row"),b=el("div");b.append(el("b",x.place));if(x.text)b.append(el("small",x.text));
+  [["on","掛けた"],["off","外した"]].forEach(([k,n])=>{const l=el("label",null),c=el("input");l.style.marginRight="16px";c.type="checkbox";c.checked=x[k];c.disabled=k==="off"&&!x.on;
+   c.onchange=()=>{x[k]=c.checked;if(!x.on)x.off=false;save();draw()};l.append(c," "+n);b.append(l)});
+  const del=el("button","削除");del.type="button";del.onclick=()=>{if(del.textContent==="削除"){del.textContent="もう一度";return}S.fuda=S.fuda.filter(y=>y!==x);save();draw()};
+  d.append(b,del);L.append(d)});
 }
 function clear(){edit=null;$("up").hidden=true;$("form").reset();$("ft").textContent="作業を追加";$("del")?.remove()}
 $("form").onsubmit=e=>{e.preventDefault();if(!ready)return;
@@ -140,11 +172,11 @@ $("form").onsubmit=e=>{e.preventDefault();if(!ready)return;
  s?Object.assign(s,v):S.steps.push({id:"u"+Date.now(),d:false,...v});
  clear();save();draw()};
 $("up").onclick=()=>{const a=S.steps,i=a.findIndex(x=>x.id===edit);if(i<0)return;for(let k=i-1;k>=0;k--)if(a[k].p===a[i].p){[a[k],a[i]]=[a[i],a[k]];save();draw();break}};
-function open2(j){S.others=S.others.filter(x=>x.id!==j.id);Object.assign(S,j);clear();save();draw()}
+function open2(j){S.others=S.others.filter(x=>x.id!==j.id);Object.assign(S,{memo:"",fuda:[]},j);clear();save();draw()}
 $("js").onchange=()=>{const j=S.others.find(x=>x.id===$("js").value);if(j){S.others.push(pick());open2(j)}};
 function add(copy){const name=$("jn").value.trim();if(!name){$("msg").textContent="工事名称を入力してください。";return}
  const id="j"+Date.now(),steps=copy?S.steps.map((x,i)=>({...x,id:id+"-"+i,d:false})):[];
- S.others.push(pick());$("jn").value="";open2({id,name,steps,got:{},sel:copy?[...S.sel]:[]})}
+ S.others.push(pick());$("jn").value="";open2({id,name,steps,got:{},sel:copy?[...S.sel]:[],memo:copy?S.memo:"",fuda:copy?S.fuda.map(x=>({...x,on:false,off:false})):[]})}
 $("jc").onclick=()=>add(true);$("je").onclick=()=>add(false);
 $("jr").onclick=()=>{const n=$("jn").value.trim();if(n){S.name=n;$("jn").value="";save();draw()}else $("msg").textContent="新しい工事名称を入力してください。"};
 $("jd").onclick=()=>{const b=$("jd");if(!S.others.length){$("msg").textContent="最後の1件は削除できません。";return}
@@ -153,8 +185,10 @@ $("jd").onclick=()=>{const b=$("jd");if(!S.others.length){$("msg").textContent="
 const addOwn=v=>{S.own=[...new Set([...(S.own||[]),...items(v)])];save();draw()};
 $("os").onclick=()=>{addOwn($("ot").value);$("ot").value=""};
 $("af").onsubmit=e=>{e.preventDefault();addOwn($("an").value);$("an").value=""};
-[0,1,2].forEach(i=>$("t"+i).onclick=()=>{tab=i;[0,1,2].forEach(j=>$("t"+j).setAttribute("aria-pressed",i===j));draw()});
-$("reset").onclick=()=>{if(!ready)return;const b=$("reset");if(b.textContent!=="もう一度押すと外れます"){b.textContent="もう一度押すと外れます";return}b.textContent="チェックを全部外す";S.steps.forEach(s=>s.d=false);S.got={};save();draw()};
+[0,1,2,3].forEach(i=>$("t"+i).onclick=()=>show_(i));
+$("memo").oninput=()=>{S.memo=$("memo").value;save();overview(vis())};
+$("ff").onsubmit=e=>{e.preventDefault();const place=$("fp").value.trim();if(!place)return;S.fuda.push({place,text:$("fx").value.trim(),on:false,off:false});$("ff").reset();save();draw()};
+$("reset").onclick=()=>{if(!ready)return;const b=$("reset");if(b.textContent!=="もう一度押すと外れます"){b.textContent="もう一度押すと外れます";return}b.textContent="チェックを全部外す";S.steps.forEach(s=>s.d=false);S.got={};(S.fuda||[]).forEach(x=>x.on=x.off=false);save();draw()};
 try{const c=JSON.parse(localStorage.getItem("genba"));if(c&&c.steps)S=c}catch(e){}
 ready=true;draw();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>$("msg").textContent="圏外でも使えます。").catch(()=>$("msg").textContent="圏外用の準備に失敗しました。通信できる場所で開き直してください。");
