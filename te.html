@@ -1,0 +1,58 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>手書きノート</title>
+<style>
+:root{color-scheme:light dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font:15px system-ui,sans-serif;margin:0 auto;max-width:640px;padding:6px}
+button,select,input{font:inherit;padding:8px}nav{display:flex;gap:4px;margin:4px 0;flex-wrap:wrap}
+[aria-pressed=true]{background:#f2b705;color:#000}
+canvas{width:100%;background:#fff;border:1px solid #999;touch-action:none;display:block}
+</style></head><body>
+<nav><a href="index.html">← 戻る</a><select id="ls" aria-label="ページ"></select><button id="nw">新しいページ</button></nav>
+<nav><button id="pen">ペン</button><button id="line">直線</button><button id="box">四角</button><button id="cir">丸</button><button id="txt">文字</button><button id="era">消しゴム</button></nav>
+<nav><input id="t" placeholder="寸法・文字（先に入力して紙をタップ）" style="flex:1;min-width:0"><button id="un">戻る</button></nav>
+<canvas id="c" width="1000" height="1300"></canvas>
+<nav><button id="sh">画像を送る</button><button id="dl">このページを削除</button></nav><p id="msg" role="status"></p>
+<script>
+const $=i=>document.getElementById(i),K="genba-te",c=$("c"),x=c.getContext("2d");
+let pages=[],tool="line",cur=null,ok=true;
+try{pages=JSON.parse(localStorage.getItem(K))||[]}catch(e){ok=false;$("msg").textContent="保存データを読めません。"}
+const fresh=()=>({id:"n"+Date.now(),s:[]});let page=pages[pages.length-1]||fresh();
+function save(){if(!ok)return;pages=pages.filter(p=>p.id!==page.id);if(page.s.length)pages.push(page);
+ try{localStorage.setItem(K,JSON.stringify(pages))}catch(e){$("msg").textContent="保存できません。画像を送ってからページを削除してください。"}list()}
+function list(){const a=pages.some(p=>p.id===page.id)?pages:[...pages,page];$("ls").innerHTML=a.map((p,i)=>`<option value="${p.id}">${i+1}ページ</option>`).join("");$("ls").value=page.id}
+function draw(){
+ x.fillStyle="#fff";x.fillRect(0,0,1000,1300);x.strokeStyle="#dde6ee";x.lineWidth=1;x.beginPath();
+ for(let i=50;i<1300;i+=50){x.moveTo(i,0);x.lineTo(i,1300);x.moveTo(0,i);x.lineTo(1000,i)}x.stroke();
+ x.strokeStyle=x.fillStyle="#111";x.lineWidth=4;x.lineCap=x.lineJoin="round";x.font="36px sans-serif";x.textAlign="center";x.textBaseline="middle";
+ [...page.s,cur].forEach(s=>{if(!s)return;const [a,b]=[s.p[0],s.p[s.p.length-1]];x.beginPath();
+  if(s.k==="txt"){x.fillText(s.t,...a);return}
+  if(s.k==="box")x.rect(a[0],a[1],b[0]-a[0],b[1]-a[1]);
+  else if(s.k==="cir")x.arc(a[0],a[1],Math.hypot(b[0]-a[0],b[1]-a[1]),0,7);
+  else s.p.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));
+  x.stroke()});
+}
+const at=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)*1000/r.width),Math.round((e.clientY-r.top)*1300/r.height)]};
+const snap=p=>p.map(v=>Math.round(v/25)*25);
+function erase(q){const n=page.s.length;page.s=page.s.filter(s=>{const [a,b]=[s.p[0],s.p[s.p.length-1]];
+ let p=s.p;if(s.k==="box")p=[a,[b[0],a[1]],b,[a[0],b[1]],a];
+ if(s.k==="cir"){const r=Math.hypot(b[0]-a[0],b[1]-a[1]);return Math.abs(Math.hypot(q[0]-a[0],q[1]-a[1])-r)>25}
+ return !p.some((u,i)=>{const v=p[i+1]||u,dx=v[0]-u[0],dy=v[1]-u[1],k=Math.max(0,Math.min(1,((q[0]-u[0])*dx+(q[1]-u[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(q[0]-u[0]-k*dx,q[1]-u[1]-k*dy)<25})});
+ if(n!==page.s.length)draw()}
+let down=false;
+c.onpointerdown=e=>{if(!e.isPrimary)return;c.setPointerCapture(e.pointerId);const p=at(e);
+ if(tool==="txt"){const t=$("t").value.trim();if(!t){$("msg").textContent="先に文字を入力してください。";return}page.s.push({k:"txt",t,p:[p]});$("t").value="";save();draw();return}
+ down=true;if(tool==="era")erase(p);else{const q=tool==="pen"?p:snap(p);cur={k:tool,p:[q,q]};if(tool==="pen")cur.p=[p]}draw()};
+c.onpointermove=e=>{if(!down||!e.isPrimary)return;const p=at(e);
+ if(tool==="era")return erase(p);
+ if(tool==="pen")cur.p.push(p);else{const q=snap(p),a=cur.p[0];
+  if(tool==="line"){const dx=Math.abs(q[0]-a[0]),dy=Math.abs(q[1]-a[1]);if(dy<dx*.15)q[1]=a[1];else if(dx<dy*.15)q[0]=a[0]}cur.p[1]=q}draw()};
+c.onpointerup=c.onpointercancel=()=>{if(!down)return;down=false;if(cur){const [a,b]=cur.p;if(cur.k==="pen"||a[0]!==b[0]||a[1]!==b[1])page.s.push(cur);cur=null}save();draw()};
+const T=["pen","line","box","cir","txt","era"],pick=t=>{tool=t;T.forEach(i=>$(i).setAttribute("aria-pressed",i===t))};
+T.forEach(i=>$(i).onclick=()=>pick(i));
+$("un").onclick=()=>{page.s.pop();save();draw()};
+$("nw").onclick=()=>{page=fresh();list();draw()};
+$("ls").onchange=()=>{page=pages.find(p=>p.id===$("ls").value)||fresh();draw()};
+$("dl").onclick=()=>{const b=$("dl");if(b.textContent!=="もう一度押すと削除"){b.textContent="もう一度押すと削除";return}b.textContent="このページを削除";page.s=[];save();page=pages[pages.length-1]||fresh();list();draw()};
+$("sh").onclick=()=>c.toBlob(async b=>{try{await navigator.share({files:[new File([b],"手書き図.png",{type:"image/png"})]})}catch(e){if(e.name!=="AbortError")$("msg").textContent="送れませんでした。もう一度押してください。"}});
+pick("line");list();draw();
+</script></body></html>

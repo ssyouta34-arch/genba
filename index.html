@@ -35,7 +35,7 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
 <p><label>工事データを取り込んで追加<br><input id="ji" type="file" accept=".txt,.json"></label></p></details></div>
 <nav id="cd" style="flex-wrap:wrap;margin-bottom:0"></nav>
 <nav><button id="t3" aria-pressed="true">概要</button><button id="t0" aria-pressed="false">作業手順</button><button id="t1" aria-pressed="false">持ち物</button><button id="t2" aria-pressed="false">手持ち工具</button></nav>
-<p><a href="zu.html" style="color:inherit">📐 寸法作図を開く</a></p>
+<p><a href="zu.html" style="color:inherit">📐 寸法作図を開く</a>　<a href="te.html" style="color:inherit">✏️ 手書きノート</a></p>
 <div id="ov">
 <div id="om" class="row" style="display:block;white-space:pre-wrap"></div>
 <details><summary>概要を編集</summary><p>作業名や「札掛」と書くと、その詳細へのリンクになります。</p><textarea id="memo" rows="6" style="width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px"></textarea></details>
@@ -263,7 +263,7 @@ function give(files,label){
   else files.forEach(f=>{const a=el("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()})};
  $("out").append(b);
 }
-$("bk").onclick=()=>{$("out").textContent="";give([new File([JSON.stringify({app:"genba",S,photos,zu:localStorage.getItem("genba-zu"),asm:localStorage.getItem("genba-asm")})],`genba-backup-${day()}.txt`,{type:"text/plain"})],"バックアップを保存先へ送る")};
+$("bk").onclick=()=>{$("out").textContent="";give([new File([JSON.stringify({app:"genba",S,photos,zu:localStorage.getItem("genba-zu"),asm:localStorage.getItem("genba-asm"),te:localStorage.getItem("genba-te")})],`genba-backup-${day()}.txt`,{type:"text/plain"})],"バックアップを保存先へ送る")};
 $("ph").onclick=async()=>{
  $("out").textContent="";if(!photos.length){$("bm").textContent="写真がまだありません。";return}
  $("bm").textContent="画像を準備中…";const files=[];
@@ -290,7 +290,7 @@ $("rg").onclick=()=>{
  if(!back||!pdb)return;
  const fail=()=>$("bm").textContent="復元できませんでした。今の内容は変わっていません。";
  try{const t=pdb.transaction("p","readwrite"),o=t.objectStore("p");o.clear();back.photos.forEach(p=>o.put(p));
-  t.oncomplete=()=>{S=back.S;photos=back.photos;if(back.asm)localStorage.setItem("genba-asm",back.asm);if(back.zu)localStorage.setItem("genba-zu",back.zu);save();draw();$("rg").hidden=true;$("bm").textContent="復元しました。"};t.onabort=fail}catch(e){fail()}
+  t.oncomplete=()=>{S=back.S;photos=back.photos;if(back.asm)localStorage.setItem("genba-asm",back.asm);if(back.te)localStorage.setItem("genba-te",back.te);if(back.zu)localStorage.setItem("genba-zu",back.zu);save();draw();$("rg").hidden=true;$("bm").textContent="復元しました。"};t.onabort=fail}catch(e){fail()}
 };
 </script>
 </body></html>
