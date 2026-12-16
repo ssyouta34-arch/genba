@@ -29,6 +29,10 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
 #msg{font-size:13px;color:var(--sub)}
 </style></head><body><main>
 <header><h1>現場段取りチェック</h1><p id="sum">読み込み中…</p><progress id="bar" max="1" value="0"></progress></header>
+<div style="display:grid;gap:6px;margin-top:12px"><select id="js" aria-label="工事名称"></select>
+<details><summary>工事の追加・名前変更・削除</summary><p><input id="jn" placeholder="工事名称" aria-label="工事名称" style="width:100%"></p>
+<button id="jc" type="button">今の手順をコピーして追加</button> <button id="je" type="button">空で追加</button> <button id="jr" type="button">名前を変更</button> <button id="jd" type="button">この工事を削除</button></details></div>
+<nav id="cd" style="flex-wrap:wrap;margin-bottom:0"></nav>
 <nav><button id="t0" aria-pressed="true">作業手順</button><button id="t1" aria-pressed="false">持ち物</button><button id="t2" aria-pressed="false">手持ち工具</button></nav>
 <div id="list"></div>
 <div id="own" hidden><form id="af" style="display:flex;gap:8px"><input id="an" placeholder="工具名" aria-label="工具名" style="flex:1;min-width:0"><button>追加</button></form>
@@ -40,10 +44,12 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
 <h2 id="ft">作業を追加</h2>
 <select id="p"><option>段取り</option><option>現場準備</option><option>取付・据付</option><option>仕上げ</option></select>
 <input id="t" placeholder="作業手順" required>
+<input id="w" placeholder="場所の条件（空欄は共通。例：高所）">
 <input id="g" placeholder="部材・工具（「、」で区切る）">
 <input id="m" type="number" min="0" inputmode="numeric" placeholder="目安（分）">
 <input id="n" placeholder="注意点">
 <button>保存する</button>
+<button id="up" type="button" hidden>この作業を1つ上へ</button>
 </form>
 <nav><button id="reset">チェックを全部外す</button></nav>
 <p id="msg"></p>
@@ -83,29 +89,40 @@ const norm=x=>x.normalize("NFKC").toLowerCase().replace(/[\s・ー-]/g,"");
 const has=x=>(S.own||[]).find(o=>{const a=norm(o),b=norm(x);return a===b||(b.length>1&&a.includes(b))});
 let photos=[];
 const count=id=>photos.filter(p=>p.step===id).length;
+const vis=()=>S.steps.filter(s=>!s.w||(S.sel||[]).includes(s.w));
+const pick=()=>({id:S.id,name:S.name,steps:S.steps,got:S.got,sel:S.sel||[]});
+const fix=()=>{S.id=S.id||"j0";S.name=S.name||"取付・据付（基本）";S.others=S.others||[];S.sel=S.sel||[]};
+function jobs(){
+ fix();const j=$("js");j.textContent="";
+ [pick(),...S.others].sort((a,b)=>a.name.localeCompare(b.name,"ja")).forEach(x=>{const o=el("option",x.name);o.value=x.id;j.append(o)});j.value=S.id;
+ const c=$("cd");c.textContent="";
+ [...new Set(S.steps.map(s=>s.w).filter(Boolean))].forEach(w=>{const b=el("button",w);b.type="button";b.setAttribute("aria-pressed",S.sel.includes(w));b.style.flex="none";
+  b.onclick=()=>{S.sel=S.sel.includes(w)?S.sel.filter(x=>x!==w):[...S.sel,w];save();draw()};c.append(b)});
+}
 function draw(){
+ jobs();const V=vis();
  const L=$("list");L.textContent="";
- const done=S.steps.filter(s=>s.d).length,left=S.steps.filter(s=>!s.d).reduce((a,s)=>a+s.m,0);
- $("sum").textContent=`${done} / ${S.steps.length} 完了　残り約${Math.floor(left/60)}時間${left%60}分`;
- $("bar").value=S.steps.length?done/S.steps.length:0;
+ const done=V.filter(s=>s.d).length,left=V.filter(s=>!s.d).reduce((a,s)=>a+s.m,0);
+ $("sum").textContent=`${done} / ${V.length} 完了　残り約${Math.floor(left/60)}時間${left%60}分`;
+ $("bar").value=V.length?done/V.length:0;const next=V.slice().sort((a,b)=>a.p-b.p).find(s=>!s.d);let no=0;
  $("own").hidden=tab!==2;
 if(tab===2){
   const a=S.own||[];$("oc").textContent=a.length?`登録数：${a.length}件`:"まだ登録がありません。工具名を入れて追加してください。";$("ol").textContent="";
   a.forEach(x=>{const w=el("div",null,"row"),b=el("button","削除");b.type="button";w.append(el("div",x),b);
    b.onclick=()=>{if(b.textContent==="削除"){b.textContent="もう一度押すと削除";return}S.own=S.own.filter(o=>o!==x);save();draw()};$("ol").append(w)});
  }else if(tab){
-  const all=[...new Set(S.steps.flatMap(s=>items(s.g)))].sort((a,b)=>!!has(a)-!!has(b));
+  const all=[...new Set(V.flatMap(s=>items(s.g)))].sort((a,b)=>!!has(a)-!!has(b));
   L.append(el("h2",`手持ちにない：${all.filter(x=>!has(x)).length}件（チェックは積込み確認）`));
   all.forEach(x=>{const o=has(x),w=row(!!S.got[x],x,[o?`手持ち：${o}`:"手持ちにない"],v=>S.got[x]=v);
    if(!o){w.style.borderLeft="6px solid var(--mark)";const b=el("button","持っている");b.onclick=()=>{(S.own=S.own||[]).push(x);save();draw()};w.append(b)}
    L.append(w)});
  }else P.forEach((name,i)=>{
-  const a=S.steps.filter(s=>s.p===i);if(!a.length)return;
+  const a=V.filter(s=>s.p===i);if(!a.length)return;
   L.append(el("h2",`${name}（${a.reduce((x,s)=>x+s.m,0)}分）`));
   a.forEach(s=>{
-   const r=row(s.d,s.t,[`${s.m}分　${s.g}`,s.n&&"注意：" +s.n,items(s.g).some(x=>!has(x))&&"手持ちにない："+items(s.g).filter(x=>!has(x)).join("、")],v=>s.d=v);
+   const r=row(s.d,`${++no}. ${s.t}`,[s===next&&"▶ 次はこの作業",s.w&&`【${s.w}の場合】`,`${s.m}分　${s.g}`,s.n&&"⚠ 注意：" +s.n,items(s.g).some(x=>!has(x))&&"手持ちにない："+items(s.g).filter(x=>!has(x)).join("、")],v=>s.d=v);
    const b=el("button","編集");b.disabled=!ready;
-   b.onclick=()=>{edit=s.id;$("ft").textContent="作業を編集";$("p").selectedIndex=s.p;for(const k of ["t","g","m","n"])$(k).value=s[k];
+   b.onclick=()=>{edit=s.id;$("ft").textContent="作業を編集";$("p").selectedIndex=s.p;for(const k of ["t","g","m","n","w"])$(k).value=s[k]||"";$("up").hidden=false;
     if(!$("del")){const d=el("button","この作業を削除");d.id="del";d.type="button";d.onclick=()=>{if(d.textContent!=="もう一度押すと削除"){d.textContent="もう一度押すと削除";return}photos.filter(p=>p.step===edit).forEach(p=>keep(p,true));photos=photos.filter(p=>p.step!==edit);S.steps=S.steps.filter(x=>x.id!==edit);clear();save();draw()};$("form").append(d)}
     else $("del").textContent="この作業を削除";
     $("form").scrollIntoView()};
@@ -115,12 +132,24 @@ if(tab===2){
  });
  $("form").hidden=!!tab;
 }
-function clear(){edit=null;$("form").reset();$("ft").textContent="作業を追加";$("del")?.remove()}
+function clear(){edit=null;$("up").hidden=true;$("form").reset();$("ft").textContent="作業を追加";$("del")?.remove()}
 $("form").onsubmit=e=>{e.preventDefault();if(!ready)return;
- const v={p:$("p").selectedIndex,t:$("t").value.trim(),g:$("g").value.trim(),m:Math.max(0,Math.round(+$("m").value||0)),n:$("n").value.trim()};
+ const v={p:$("p").selectedIndex,t:$("t").value.trim(),g:$("g").value.trim(),m:Math.max(0,Math.round(+$("m").value||0)),n:$("n").value.trim(),w:$("w").value.trim()};
  const s=S.steps.find(x=>x.id===edit);
+ if(v.w&&!S.sel.includes(v.w))S.sel.push(v.w);
  s?Object.assign(s,v):S.steps.push({id:"u"+Date.now(),d:false,...v});
  clear();save();draw()};
+$("up").onclick=()=>{const a=S.steps,i=a.findIndex(x=>x.id===edit);if(i<0)return;for(let k=i-1;k>=0;k--)if(a[k].p===a[i].p){[a[k],a[i]]=[a[i],a[k]];save();draw();break}};
+function open2(j){S.others=S.others.filter(x=>x.id!==j.id);Object.assign(S,j);clear();save();draw()}
+$("js").onchange=()=>{const j=S.others.find(x=>x.id===$("js").value);if(j){S.others.push(pick());open2(j)}};
+function add(copy){const name=$("jn").value.trim();if(!name){$("msg").textContent="工事名称を入力してください。";return}
+ const id="j"+Date.now(),steps=copy?S.steps.map((x,i)=>({...x,id:id+"-"+i,d:false})):[];
+ S.others.push(pick());$("jn").value="";open2({id,name,steps,got:{},sel:copy?[...S.sel]:[]})}
+$("jc").onclick=()=>add(true);$("je").onclick=()=>add(false);
+$("jr").onclick=()=>{const n=$("jn").value.trim();if(n){S.name=n;$("jn").value="";save();draw()}else $("msg").textContent="新しい工事名称を入力してください。"};
+$("jd").onclick=()=>{const b=$("jd");if(!S.others.length){$("msg").textContent="最後の1件は削除できません。";return}
+ if(b.textContent==="この工事を削除"){b.textContent="もう一度押すと削除";return}b.textContent="この工事を削除";
+ S.steps.forEach(s=>photos.filter(p=>p.step===s.id).forEach(p=>keep(p,true)));photos=photos.filter(p=>!S.steps.some(s=>s.id===p.step));open2(S.others[0])};
 const addOwn=v=>{S.own=[...new Set([...(S.own||[]),...items(v)])];save();draw()};
 $("os").onclick=()=>{addOwn($("ot").value);$("ot").value=""};
 $("af").onsubmit=e=>{e.preventDefault();addOwn($("an").value);$("an").value=""};
@@ -203,7 +232,7 @@ $("ph").onclick=async()=>{
   x.font=`bold ${z}px sans-serif`;x.textAlign="center";x.textBaseline="middle";x.lineJoin="round";x.lineWidth=z/4;x.strokeStyle="#000";
   p.labels.forEach(l=>{x.fillStyle=l.c;x.strokeText(l.t,l.x,l.y);x.fillText(l.t,l.x,l.y)});
   const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));
-  const name=(S.steps.find(s=>s.id===p.step)?.t||"写真").replace(/[\\/:*?"<>|]/g,"_");
+  const name=([S,...(S.others||[])].flatMap(j=>j.steps).find(s=>s.id===p.step)?.t||"写真").replace(/[\\/:*?"<>|]/g,"_");
   files.push(new File([blob],`${day()}_${i+1}_${name}.jpg`,{type:"image/jpeg"}));
  }
  for(let i=0;i<files.length;i+=10)give(files.slice(i,i+10),`写真${i+1}〜${Math.min(i+10,files.length)}を送る`);
