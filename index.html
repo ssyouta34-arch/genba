@@ -26,6 +26,7 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
 .done b{text-decoration:line-through;color:var(--sub)}
 .row button{align-self:start;padding:4px 8px;font-size:13px}
 #form{display:grid;gap:8px;margin-top:16px}
+.row b,.row small{white-space:pre-line}
 #msg{font-size:13px;color:var(--sub)}
 </style></head><body><main>
 <header><h1>現場段取りチェック</h1><p id="sum">読み込み中…</p><progress id="bar" max="1" value="0"></progress></header>
@@ -55,6 +56,12 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
 <input id="t" placeholder="作業手順" required>
 <input id="w" placeholder="場所の条件（空欄は共通。例：高所）">
 <input id="g" placeholder="部材・工具（「、」で区切る）">
+<details><summary>ボルトを追加</summary><p style="display:flex;flex-wrap:wrap;gap:6px">
+<select id="bm" aria-label="呼び径"><option>M6</option><option>M8</option><option>M10</option><option selected>M12</option><option>M16</option><option>M20</option><option>M22</option><option>M24</option></select>
+<input id="bl" type="number" inputmode="numeric" placeholder="長さmm" aria-label="長さ" style="width:7em">
+<select id="bn" aria-label="ナット"><option value="">ナットなし</option><option selected>N</option><option value="N2">N2（ダブル）</option></select>
+<label><input id="bs" type="checkbox"> SW</label><label><input id="bw" type="checkbox"> W</label>
+<button id="ba" type="button">部材欄に入れる</button></p></details>
 <input id="m" type="number" min="0" inputmode="numeric" placeholder="目安（分）">
 <input id="n" placeholder="注意点">
 <button>保存する</button>
@@ -95,7 +102,10 @@ function row(checked,title,subs,toggle){
 }
 const items=g=>g.split(/[、,\n\t]/).map(x=>x.trim()).filter(Boolean);
 const norm=x=>x.normalize("NFKC").toLowerCase().replace(/[\s・ー-]/g,"");
-const has=x=>(S.own||[]).find(o=>{const a=norm(o),b=norm(x);return a===b||(b.length>1&&a.includes(b))});
+const isBolt=x=>/^m\d+-\d+mm/i.test(x);
+const fmt=x=>isBolt(x)?x.replace(" ","\n"):x;
+const fmtG=g=>{const a=items(g);return[a.filter(x=>!isBolt(x)).join("、"),...a.filter(isBolt).map(fmt)].filter(Boolean).join("\n")};
+const has=x=>isBolt(x)?"ボルト類":(S.own||[]).find(o=>{const a=norm(o),b=norm(x);return a===b||(b.length>1&&a.includes(b))});
 let photos=[];
 const count=id=>photos.filter(p=>p.step===id).length;
 const vis=()=>S.steps.filter(s=>!s.w||(S.sel||[]).includes(s.w));
@@ -124,14 +134,14 @@ $("ov").hidden=tab!==3;
  }else if(tab){
   const all=[...new Set(V.flatMap(s=>items(s.g)))].sort((a,b)=>!!has(a)-!!has(b));
   L.append(el("h2",`手持ちにない：${all.filter(x=>!has(x)).length}件（チェックは積込み確認）`));
-  all.forEach(x=>{const o=has(x),w=row(!!S.got[x],x,[o?`手持ち：${o}`:"手持ちにない"],v=>S.got[x]=v);
+  all.forEach(x=>{const o=has(x),w=row(!!S.got[x],fmt(x),[isBolt(x)?"":o?`手持ち：${o}`:"手持ちにない"],v=>S.got[x]=v);
    if(!o){w.style.borderLeft="6px solid var(--mark)";const b=el("button","持っている");b.onclick=()=>{(S.own=S.own||[]).push(x);save();draw()};w.append(b)}
    L.append(w)});
  }else P.forEach((name,i)=>{
   const a=V.filter(s=>s.p===i);if(!a.length)return;
   L.append(el("h2",name+(a.some(s=>s.m)?`（${a.reduce((x,s)=>x+s.m,0)}分）`:"")));
   a.forEach(s=>{
-   const r=row(s.d,`${++no}. ${s.t}`,[s===next&&"▶ 次はこの作業",s.w&&`【${s.w}の場合】`,[s.m?s.m+"分":"",s.g].filter(Boolean).join("　"),s.n&&"⚠ 注意：" +s.n,items(s.g).some(x=>!has(x))&&"手持ちにない："+items(s.g).filter(x=>!has(x)).join("、")],v=>s.d=v);
+   const r=row(s.d,`${++no}. ${s.t}`,[s===next&&"▶ 次はこの作業",s.w&&`【${s.w}の場合】`,[s.m?s.m+"分":"",fmtG(s.g)].filter(Boolean).join("　"),s.n&&"⚠ 注意：" +s.n,items(s.g).some(x=>!has(x))&&"手持ちにない："+items(s.g).filter(x=>!has(x)).join("、")],v=>s.d=v);
    const b=el("button","編集");b.disabled=!ready;
    b.onclick=()=>{edit=s.id;$("ft").textContent="作業を編集";$("p").selectedIndex=s.p;for(const k of ["t","g","m","n","w"])$(k).value=s[k]||"";$("up").hidden=false;
     if(!$("del")){const d=el("button","この作業を削除");d.id="del";d.type="button";d.onclick=()=>{if(d.textContent!=="もう一度押すと削除"){d.textContent="もう一度押すと削除";return}photos.filter(p=>p.step===edit).forEach(p=>keep(p,true));photos=photos.filter(p=>p.step!==edit);S.steps=S.steps.filter(x=>x.id!==edit);clear();save();draw()};$("form").append(d)}
@@ -184,6 +194,9 @@ $("jr").onclick=()=>{const n=$("jn").value.trim();if(n){S.name=n;$("jn").value="
 $("jd").onclick=()=>{const b=$("jd");if(!S.others.length){$("msg").textContent="最後の1件は削除できません。";return}
  if(b.textContent==="この工事を削除"){b.textContent="もう一度押すと削除";return}b.textContent="この工事を削除";
  S.steps.forEach(s=>photos.filter(p=>p.step===s.id).forEach(p=>keep(p,true)));photos=photos.filter(p=>!S.steps.some(s=>s.id===p.step));open2(S.others[0])};
+$("ba").onclick=()=>{const l=+$("bl").value;if(!(l>0)){$("msg").textContent="ボルトの長さを入力してください。";$("bl").focus();return}
+ const sub=[$("bn").value,$("bs").checked?"SW":"",$("bw").checked?"W":""].filter(Boolean).join(" ");
+ $("g").value=[$("g").value.trim(),`${$("bm").value}-${l}mm${sub?" "+sub:""}`].filter(Boolean).join("、");$("bl").value="";$("msg").textContent="部材欄に入れました。「保存する」で反映します。"};
 const addOwn=v=>{S.own=[...new Set([...(S.own||[]),...items(v)])];save();draw()};
 $("ji").onchange=async()=>{const f=$("ji").files[0];if(!f)return;
  try{const d=JSON.parse(await f.text());if(d.app!=="genba-job"||!d.name||!Array.isArray(d.steps))throw 0;
