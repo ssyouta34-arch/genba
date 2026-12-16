@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>現場段取りチェック</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="段取り">
+<meta name="claude:search" content="取付・据付の現場作業向けチェックアプリ。作業手順、部材・工具、目安時間、注意点を確認しながら完了を記録でき、作業の追加と編集もできる。">
+<style>
+:root{--bg:#e9edf0;--card:#fff;--ink:#17232d;--sub:#566773;--line:#c5ced5;--head:#1f4e66;--on:#fff;--mark:#f2b705;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171d;--card:#1a242c;--ink:#e8eef2;--sub:#9db0bc;--line:#33434f;--head:#173a4c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10171d;--card:#1a242c;--ink:#e8eef2;--sub:#9db0bc;--line:#33434f;--head:#173a4c;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:640px;margin:auto;padding:12px}
+header{background:var(--head);color:var(--on);border-radius:8px;padding:14px;border-bottom:6px solid var(--mark)}
+h1{font-size:19px;margin:0}header p{margin:4px 0 0}
+progress{width:100%;height:10px;accent-color:var(--mark)}
+nav{display:flex;gap:8px;margin:12px 0}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px}
+nav button{flex:1}nav button[aria-pressed=true]{background:var(--mark);color:#17232d;font-weight:700}
+h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
+.row{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:6px;display:flex;gap:10px}
+.row input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--head)}
+.row div{flex:1}.row small{display:block;color:var(--sub)}
+.done b{text-decoration:line-through;color:var(--sub)}
+.row button{align-self:start;padding:4px 8px;font-size:13px}
+#form{display:grid;gap:8px;margin-top:16px}
+#msg{font-size:13px;color:var(--sub)}
+</style></head><body><main>
+<header><h1>現場段取りチェック</h1><p id="sum">読み込み中…</p><progress id="bar" max="1" value="0"></progress></header>
+<nav><button id="t0" aria-pressed="true">作業手順</button><button id="t1" aria-pressed="false">持ち物</button><button id="t2" aria-pressed="false">手持ち工具</button></nav>
+<div id="list"></div>
+<div id="own" hidden><form id="af" style="display:flex;gap:8px"><input id="an" placeholder="工具名" aria-label="工具名" style="flex:1;min-width:0"><button>追加</button></form>
+<p id="oc"></p><div id="ol"></div>
+<details><summary>まとめて貼り付けて追加</summary><p>1行に1つ、または「、」区切りで入力してください。</p>
+<textarea id="ot" rows="8" style="width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px"></textarea>
+<button id="os" type="button">まとめて追加する</button></details></div>
+<form id="form">
+<h2 id="ft">作業を追加</h2>
+<select id="p"><option>段取り</option><option>現場準備</option><option>取付・据付</option><option>仕上げ</option></select>
+<input id="t" placeholder="作業手順" required>
+<input id="g" placeholder="部材・工具（「、」で区切る）">
+<input id="m" type="number" min="0" inputmode="numeric" placeholder="目安（分）">
+<input id="n" placeholder="注意点">
+<button>保存する</button>
+</form>
+<nav><button id="reset">チェックを全部外す</button></nav>
+<p id="msg"></p>
+</main>
+<script>
+const P=["段取り","現場準備","取付・据付","仕上げ"];
+const init=[
+[0,"図面・寸法・取付位置の確認",20,"図面、スケール、筆記具","現場寸法と図面の差を確認"],
+[0,"部材・工具の積込み、数量確認",30,"取付物、アンカー、ボルト類、予備バッテリー","充電残量と予備部品を確認"],
+[1,"打合せ・KY（危険予知）",15,"KYシート、保護具","火気使用の許可を確認"],
+[1,"搬入・養生・作業場所の確保",30,"台車、養生シート、カラーコーン","搬入経路と通行人に注意"],
+[1,"電源確保・工具の準備",10,"延長コード、漏電遮断器、バッテリー","コードの損傷を確認"],
+[2,"墨出し・位置決め",20,"レーザー墨出し器、水平器、チョーク","基準線を2人で確認"],
+[2,"下穴あけ・アンカー打ち",30,"ハンマードリル、アンカー、ブロワー","埋設管・配線の位置を事前に確認"],
+[2,"本体の仮置き・仮固定",30,"ジャッキ、クランプ、ライナー","挟まれと転倒に注意"],
+[2,"水平・垂直の調整、本締め",30,"水平器、下げ振り、インパクト、レンチ","締め忘れ防止のマーキング"],
+[2,"必要箇所の溶接・手直し",30,"溶接機、サンダー、溶接面、消火器","火花養生と残り火の確認"],
+[3,"さび止め・タッチアップ",15,"さび止め塗料、刷毛、ウエス","周囲への付着を防ぐ"],
+[3,"最終確認・写真撮影",15,"チェック表、スマホ","寸法、ガタつき、締付けを確認"],
+[3,"片付け・清掃・工具の数量確認",30,"ほうき、掃除機、廃材袋","忘れ物と廃材の持帰り"]
+].map((a,i)=>({id:"s"+i,p:a[0],t:a[1],m:a[2],g:a[3],n:a[4],d:false}));
+let S={steps:init,got:{}},tab=0,edit=null,ready=false;
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+function save(){
+ try{localStorage.setItem("genba",JSON.stringify(S));$("msg").textContent="保存しました"}catch(e){$("msg").textContent="保存できませんでした"}
+}
+function row(checked,title,subs,toggle){
+ const r=el("div",null,"row"+(checked?" done":"")),c=el("input"),b=el("div");
+ c.type="checkbox";c.checked=checked;c.disabled=!ready;c.setAttribute("aria-label",title);
+ c.onchange=()=>{toggle(c.checked);save();draw()};
+ b.append(el("b",title),...subs.filter(Boolean).map(s=>el("small",s)));
+ r.append(c,b);return r;
+}
+const items=g=>g.split(/[、,\n\t]/).map(x=>x.trim()).filter(Boolean);
+const norm=x=>x.normalize("NFKC").toLowerCase().replace(/[\s・ー-]/g,"");
+const has=x=>(S.own||[]).find(o=>{const a=norm(o),b=norm(x);return a===b||(b.length>1&&a.includes(b))});
+let photos=[];
+const count=id=>photos.filter(p=>p.step===id).length;
+function draw(){
+ const L=$("list");L.textContent="";
+ const done=S.steps.filter(s=>s.d).length,left=S.steps.filter(s=>!s.d).reduce((a,s)=>a+s.m,0);
+ $("sum").textContent=`${done} / ${S.steps.length} 完了　残り約${Math.floor(left/60)}時間${left%60}分`;
+ $("bar").value=S.steps.length?done/S.steps.length:0;
+ $("own").hidden=tab!==2;
+if(tab===2){
+  const a=S.own||[];$("oc").textContent=a.length?`登録数：${a.length}件`:"まだ登録がありません。工具名を入れて追加してください。";$("ol").textContent="";
+  a.forEach(x=>{const w=el("div",null,"row"),b=el("button","削除");b.type="button";w.append(el("div",x),b);
+   b.onclick=()=>{if(b.textContent==="削除"){b.textContent="もう一度押すと削除";return}S.own=S.own.filter(o=>o!==x);save();draw()};$("ol").append(w)});
+ }else if(tab){
+  const all=[...new Set(S.steps.flatMap(s=>items(s.g)))].sort((a,b)=>!!has(a)-!!has(b));
+  L.append(el("h2",`手持ちにない：${all.filter(x=>!has(x)).length}件（チェックは積込み確認）`));
+  all.forEach(x=>{const o=has(x),w=row(!!S.got[x],x,[o?`手持ち：${o}`:"手持ちにない"],v=>S.got[x]=v);
+   if(!o){w.style.borderLeft="6px solid var(--mark)";const b=el("button","持っている");b.onclick=()=>{(S.own=S.own||[]).push(x);save();draw()};w.append(b)}
+   L.append(w)});
+ }else P.forEach((name,i)=>{
+  const a=S.steps.filter(s=>s.p===i);if(!a.length)return;
+  L.append(el("h2",`${name}（${a.reduce((x,s)=>x+s.m,0)}分）`));
+  a.forEach(s=>{
+   const r=row(s.d,s.t,[`${s.m}分　${s.g}`,s.n&&"注意：" +s.n,items(s.g).some(x=>!has(x))&&"手持ちにない："+items(s.g).filter(x=>!has(x)).join("、")],v=>s.d=v);
+   const b=el("button","編集");b.disabled=!ready;
+   b.onclick=()=>{edit=s.id;$("ft").textContent="作業を編集";$("p").selectedIndex=s.p;for(const k of ["t","g","m","n"])$(k).value=s[k];
+    if(!$("del")){const d=el("button","この作業を削除");d.id="del";d.type="button";d.onclick=()=>{if(d.textContent!=="もう一度押すと削除"){d.textContent="もう一度押すと削除";return}photos.filter(p=>p.step===edit).forEach(p=>keep(p,true));photos=photos.filter(p=>p.step!==edit);S.steps=S.steps.filter(x=>x.id!==edit);clear();save();draw()};$("form").append(d)}
+    else $("del").textContent="この作業を削除";
+    $("form").scrollIntoView()};
+   const c=el("button",`写真${count(s.id)?"("+count(s.id)+")":""}`);c.onclick=()=>openPhotos(s);
+   const k=el("span");k.style.cssText="display:grid;gap:6px;align-content:start";k.append(b,c);r.append(k);L.append(r);
+  });
+ });
+ $("form").hidden=!!tab;
+}
+function clear(){edit=null;$("form").reset();$("ft").textContent="作業を追加";$("del")?.remove()}
+$("form").onsubmit=e=>{e.preventDefault();if(!ready)return;
+ const v={p:$("p").selectedIndex,t:$("t").value.trim(),g:$("g").value.trim(),m:Math.max(0,Math.round(+$("m").value||0)),n:$("n").value.trim()};
+ const s=S.steps.find(x=>x.id===edit);
+ s?Object.assign(s,v):S.steps.push({id:"u"+Date.now(),d:false,...v});
+ clear();save();draw()};
+const addOwn=v=>{S.own=[...new Set([...(S.own||[]),...items(v)])];save();draw()};
+$("os").onclick=()=>{addOwn($("ot").value);$("ot").value=""};
+$("af").onsubmit=e=>{e.preventDefault();addOwn($("an").value);$("an").value=""};
+[0,1,2].forEach(i=>$("t"+i).onclick=()=>{tab=i;[0,1,2].forEach(j=>$("t"+j).setAttribute("aria-pressed",i===j));draw()});
+$("reset").onclick=()=>{if(!ready)return;const b=$("reset");if(b.textContent!=="もう一度押すと外れます"){b.textContent="もう一度押すと外れます";return}b.textContent="チェックを全部外す";S.steps.forEach(s=>s.d=false);S.got={};save();draw()};
+try{const c=JSON.parse(localStorage.getItem("genba"));if(c&&c.steps)S=c}catch(e){}
+ready=true;draw();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>$("msg").textContent="圏外でも使えます。").catch(()=>$("msg").textContent="圏外用の準備に失敗しました。通信できる場所で開き直してください。");
+</script><dialog id="pd" style="width:100%;max-width:640px;max-height:100%;background:var(--bg);color:var(--ink);border:0;padding:12px">
+<button id="px" type="button">閉じる</button> <b id="pt"></b>
+<p><label>写真を追加（撮影・選択）<br><input id="pf" type="file" accept="image/*"></label></p>
+<div id="pl" style="display:flex;gap:6px;overflow-x:auto"></div>
+<div id="pe" hidden>
+<p><input id="ps" placeholder="書き込む文字" aria-label="書き込む文字" style="width:100%"></p>
+<p><select id="pc" aria-label="文字の色"><option value="#ffe100">黄</option><option value="#ff3b30">赤</option><option value="#ffffff">白</option></select>
+<button id="pu" type="button">最後の文字を消す</button> <button id="pr" type="button">写真を削除</button></p>
+<p>文字を入れてから写真をタップすると書き込めます。文字は指で動かせます。</p>
+<canvas id="cv" style="width:100%;touch-action:none"></canvas></div>
+<p id="pm" role="status"></p>
+</dialog>
+<script>
+let pdb=null,step=null,cur=null,img=new Image(),held=null;
+const cv=$("cv"),cx=cv.getContext("2d");
+const store=m=>pdb.transaction("p",m).objectStore("p");
+function keep(p,remove){
+ const fail=()=>$("pm").textContent="写真を保存できませんでした。空き容量を確認してください。";
+ try{const t=pdb.transaction("p","readwrite");remove?t.objectStore("p").delete(p.id):t.objectStore("p").put(p);
+  t.oncomplete=()=>$("pm").textContent=remove?"削除しました":"保存しました";t.onabort=fail}catch(e){fail()}
+}
+const open_=indexedDB.open("genba-photos",1);
+open_.onupgradeneeded=()=>open_.result.createObjectStore("p",{keyPath:"id"});
+open_.onsuccess=()=>{pdb=open_.result;store("readonly").getAll().onsuccess=e=>{photos=e.target.result;draw()}};
+function paint(){
+ if(!cur)return;cx.drawImage(img,0,0);
+ const z=Math.round(cv.width/18);cx.font=`bold ${z}px sans-serif`;cx.textAlign="center";cx.textBaseline="middle";cx.lineJoin="round";cx.lineWidth=z/4;cx.strokeStyle="#000";
+ cur.labels.forEach(l=>{cx.fillStyle=l.c;cx.strokeText(l.t,l.x,l.y);cx.fillText(l.t,l.x,l.y)});
+}
+function show(p){cur=p;$("pe").hidden=!p;$("pr").textContent="写真を削除";if(p){img.onload=()=>{cv.width=img.width;cv.height=img.height;paint()};img.src=p.src}}
+function list(){
+ const a=photos.filter(p=>p.step===step);$("pl").textContent="";
+ a.forEach((p,i)=>{const b=el("button"),m=el("img");b.type="button";m.src=p.src;m.alt="写真"+(i+1);m.style.height="64px";b.append(m);b.onclick=()=>show(p);$("pl").append(b)});
+}
+function openPhotos(s){if(!pdb){$("msg").textContent="写真の準備ができていません。開き直してください。";return}step=s.id;$("pt").textContent=s.t;$("pm").textContent="";list();show(photos.find(p=>p.step===step)||null);$("pd").showModal()}
+$("px").onclick=()=>{$("pd").close();draw()};
+$("pf").onchange=()=>{
+ const f=$("pf").files[0];if(!f)return;const u=URL.createObjectURL(f),m=new Image();
+ m.onload=()=>{const k=Math.min(1,1280/Math.max(m.width,m.height)),c=document.createElement("canvas");c.width=m.width*k;c.height=m.height*k;c.getContext("2d").drawImage(m,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  const p={id:"p"+Date.now(),step,src:c.toDataURL("image/jpeg",.8),labels:[]};photos.push(p);keep(p);list();show(p);$("pf").value=""};
+ m.onerror=()=>$("pm").textContent="この写真は読み込めませんでした。";m.src=u;
+};
+const at=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}};
+cv.onpointerdown=e=>{if(!cur)return;const q=at(e),z=cv.width/18;
+ held=[...cur.labels].reverse().find(l=>Math.abs(l.y-q.y)<z&&Math.abs(l.x-q.x)<Math.max(z,l.t.length*z/2));
+ if(!held){const t=$("ps").value.trim();if(!t){$("pm").textContent="先に文字を入力してください。";return}held={...q,t,c:$("pc").value};cur.labels.push(held);$("ps").value=""}
+ cv.setPointerCapture(e.pointerId);paint()};
+cv.onpointermove=e=>{if(held){Object.assign(held,at(e));paint()}};
+cv.onpointerup=cv.onpointercancel=()=>{if(held){held=null;keep(cur)}};
+$("pu").onclick=()=>{if(cur&&cur.labels.pop()){paint();keep(cur)}};
+$("pr").onclick=()=>{const b=$("pr");if(b.textContent==="写真を削除"){b.textContent="もう一度押すと削除";return}keep(cur,true);photos=photos.filter(p=>p!==cur);list();show(null)};
+</script>
+<script>
+const box=el("details");box.style.cssText="max-width:640px;margin:auto;padding:12px";
+box.innerHTML='<summary>書き出し・復元</summary><p><button id="bk" type="button">バックアップを作る</button> <button id="ph" type="button">写真を画像で書き出す</button></p><div id="out"></div><p><label>バックアップから復元<br><input id="rs" type="file" accept=".txt,.json"></label></p><p><button id="rg" type="button" hidden>この内容で置き換える</button></p><p id="bm" role="status"></p>';
+document.body.append(box);
+const day=()=>new Date().toLocaleDateString("sv");
+function give(files,label){
+ const b=el("button",label);b.type="button";b.style.margin="0 6px 6px 0";
+ b.onclick=async()=>{
+  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});$("bm").textContent="共有先に保存されたか確認してください。"}catch(e){if(e.name!=="AbortError")$("bm").textContent="共有できませんでした。もう一度押してください。"}}
+  else files.forEach(f=>{const a=el("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()})};
+ $("out").append(b);
+}
+$("bk").onclick=()=>{$("out").textContent="";give([new File([JSON.stringify({app:"genba",S,photos})],`genba-backup-${day()}.txt`,{type:"text/plain"})],"バックアップを保存先へ送る")};
+$("ph").onclick=async()=>{
+ $("out").textContent="";if(!photos.length){$("bm").textContent="写真がまだありません。";return}
+ $("bm").textContent="画像を準備中…";const files=[];
+ try{for(const [i,p] of photos.entries()){
+  const m=new Image();m.src=p.src;await m.decode();
+  const c=document.createElement("canvas");c.width=m.width;c.height=m.height;const x=c.getContext("2d"),z=Math.round(c.width/18);x.drawImage(m,0,0);
+  x.font=`bold ${z}px sans-serif`;x.textAlign="center";x.textBaseline="middle";x.lineJoin="round";x.lineWidth=z/4;x.strokeStyle="#000";
+  p.labels.forEach(l=>{x.fillStyle=l.c;x.strokeText(l.t,l.x,l.y);x.fillText(l.t,l.x,l.y)});
+  const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));
+  const name=(S.steps.find(s=>s.id===p.step)?.t||"写真").replace(/[\\/:*?"<>|]/g,"_");
+  files.push(new File([blob],`${day()}_${i+1}_${name}.jpg`,{type:"image/jpeg"}));
+ }
+ for(let i=0;i<files.length;i+=10)give(files.slice(i,i+10),`写真${i+1}〜${Math.min(i+10,files.length)}を送る`);
+ $("bm").textContent="下のボタンから保存先を選んでください。";
+ }catch(e){$("bm").textContent="画像を作れませんでした。開き直してください。"}
+};
+let back=null;
+$("rs").onchange=async()=>{
+ back=null;$("rg").hidden=true;const f=$("rs").files[0];if(!f)return;
+ try{const d=JSON.parse(await f.text());if(d.app!=="genba"||!Array.isArray(d.S.steps)||!Array.isArray(d.photos))throw 0;back=d;$("rg").hidden=false;$("bm").textContent=`工程${d.S.steps.length}件、写真${d.photos.length}枚。今の内容は置き換わります。`}
+ catch(e){$("bm").textContent="このアプリのバックアップではありません。"}
+};
+$("rg").onclick=()=>{
+ if(!back||!pdb)return;
+ const fail=()=>$("bm").textContent="復元できませんでした。今の内容は変わっていません。";
+ try{const t=pdb.transaction("p","readwrite"),o=t.objectStore("p");o.clear();back.photos.forEach(p=>o.put(p));
+  t.oncomplete=()=>{S=back.S;photos=back.photos;save();draw();$("rg").hidden=true;$("bm").textContent="復元しました。"};t.onabort=fail}catch(e){fail()}
+};
+</script>
+</body></html>

@@ -1,0 +1,1 @@
+{"name": "現場段取りチェック", "short_name": "段取り", "start_url": "./", "display": "standalone", "background_color": "#1f4e66", "theme_color": "#1f4e66", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
