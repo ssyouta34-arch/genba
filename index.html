@@ -45,6 +45,8 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--sub)}
 <form id="ff" style="display:grid;gap:6px"><input id="fp" placeholder="掛ける場所" required><input id="fx" placeholder="札の内容・メモ"><button>場所を追加</button></form>
 </div>
 <div id="list"></div>
+<div id="ib" hidden><h2>持ち物を追加</h2><form id="if" style="display:grid;gap:6px"><input id="in" placeholder="持ち物の名前" aria-label="持ち物の名前" required><select id="is" aria-label="使う作業"></select><button>追加</button></form>
+<p><button id="ie" type="button">選んだ作業を編集・削除</button> <button id="iw" type="button">作業を新しく追加</button></p></div>
 <div id="own" hidden><form id="af" style="display:flex;gap:8px"><input id="an" placeholder="工具名" aria-label="工具名" style="flex:1;min-width:0"><button>追加</button></form>
 <p id="oc"></p><div id="ol"></div>
 <details><summary>まとめて貼り付けて追加</summary><p>1行に1つ、または「、」区切りで入力してください。</p>
@@ -136,6 +138,7 @@ $("ov").hidden=tab!==3;
   L.append(el("h2",`手持ちにない：${all.filter(x=>!has(x)).length}件（チェックは積込み確認）`));
   all.forEach(x=>{const o=has(x),w=row(!!S.got[x],fmt(x),[isBolt(x)?"":o?`手持ち：${o}`:"手持ちにない"],v=>S.got[x]=v);
    if(!o){w.style.borderLeft="6px solid var(--mark)";const b=el("button","持っている");b.onclick=()=>{(S.own=S.own||[]).push(x);save();draw()};w.append(b)}
+   const e=el("button","編集");e.disabled=!ready;e.onclick=()=>editItem(w,x);w.append(e);
    L.append(w)});
  }else P.forEach((name,i)=>{
   const a=V.filter(s=>s.p===i);if(!a.length)return;
@@ -151,7 +154,8 @@ $("ov").hidden=tab!==3;
    const k=el("span");k.style.cssText="display:grid;gap:6px;align-content:start";k.append(b,c);r.append(k);r.id="r-"+s.id;L.append(r);
   });
  });
- $("form").hidden=tab!==0;
+ $("form").hidden=tab!==0;$("ib").hidden=tab!==1;
+ if(tab===1){const q=$("is"),v=q.value;q.textContent="";V.forEach(t=>{const o=el("option",t.t);o.value=t.id;q.append(o)});if(V.some(t=>t.id===v))q.value=v}
 }
 function show_(t){tab=t;[0,1,2,3].forEach(j=>$("t"+j).setAttribute("aria-pressed",t===j));draw()}
 function go(id){show_(0);const e=$("r-"+id);if(e){e.style.outline="3px solid var(--mark)";e.scrollIntoView({block:"center"})}}
@@ -197,6 +201,17 @@ $("jd").onclick=()=>{const b=$("jd");if(!S.others.length){$("msg").textContent="
 $("ba").onclick=()=>{const l=+$("bl").value;if(!(l>0)){$("msg").textContent="ボルトの長さを入力してください。";$("bl").focus();return}
  const sub=[$("bn").value,$("bs").checked?"SW":"",$("bw").checked?"W":""].filter(Boolean).join(" ");
  $("g").value=[$("g").value.trim(),`${$("bm").value}-${l}mm${sub?" "+sub:""}`].filter(Boolean).join("、");$("bl").value="";$("msg").textContent="部材欄に入れました。「保存する」で反映します。"};
+function setItem(old,name){S.steps.forEach(s=>{const a=items(s.g);if(a.includes(old))s.g=[...new Set(a.map(x=>x===old?name:x).filter(Boolean))].join("、")});
+ if(S.got[old]&&name)S.got[name]=true;if(name!==old)delete S.got[old];save();draw()}
+function editItem(w,x){w.textContent="";w.style.flexWrap="wrap";const i=el("input"),ok=el("button","保存"),del=el("button","削除"),no=el("button","やめる");
+ i.value=x;i.style.cssText="width:100%";i.setAttribute("aria-label","持ち物の名前");
+ ok.onclick=()=>{const n=items(i.value).join(" ");if(n)setItem(x,n)};
+ del.onclick=()=>{if(del.textContent==="削除"){del.textContent="全作業から外す（もう一度）";return}setItem(x,"")};
+ no.onclick=draw;w.append(i,ok,del,no)}
+$("if").onsubmit=e=>{e.preventDefault();if(!ready)return;const s=S.steps.find(t=>t.id===$("is").value),n=items($("in").value);
+ if(!s){$("msg").textContent="先に作業を追加してください。";return}if(!n.length)return;s.g=[...new Set([...items(s.g),...n])].join("、");$("in").value="";save();draw()};
+$("ie").onclick=()=>{const id=$("is").value;if(!id)return;go(id);$("r-"+id)?.querySelector("button")?.click()};
+$("iw").onclick=()=>{show_(0);clear();$("form").scrollIntoView()};
 const addOwn=v=>{S.own=[...new Set([...(S.own||[]),...items(v)])];save();draw()};
 $("ji").onchange=async()=>{const f=$("ji").files[0];if(!f)return;
  try{const d=JSON.parse(await f.text());if(d.app!=="genba-job"||!d.name||!Array.isArray(d.steps))throw 0;
