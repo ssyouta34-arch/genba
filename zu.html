@@ -1,0 +1,184 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>寸法作図</title>
+<style>
+:root{color-scheme:light dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:auto;padding:12px}
+input,select,textarea,button{font:inherit;padding:8px;box-sizing:border-box}
+label{display:block;margin-top:8px}label input,label select,textarea{width:100%}
+#v svg,#v3 svg,#v4 svg{width:100%;height:auto;background:#fff;border:1px solid #999;margin-top:8px}
+</style></head><body>
+<a href="index.html">← 段取りチェックへ戻る</a><h1 style="font-size:19px">寸法作図（単位 mm）</h1>
+<label>保存した図面<select id="ls"></select></label>
+<label>図面名<input id="name"></label>
+<label>種類<select id="type"><option value="p">板（四角・台形）</option><option value="a">等辺山形鋼（アングル）</option><option value="c">溝形鋼（チャンネル）</option><option value="f">平鋼（フラットバー）</option></select></label>
+<div id="plate">
+<label>下の幅<input id="W" type="number" inputmode="decimal"></label>
+<label>上の幅（四角なら空欄）<input id="U" type="number" inputmode="decimal"></label>
+<label>高さ<input id="H" type="number" inputmode="decimal"></label>
+<label>板厚<input id="T" type="number" inputmode="decimal"></label>
+<label>台形の形<select id="side"><option value="s">左右対称</option><option value="l">左辺が直角</option></select></label>
+<label>角R（左下, 右下, 右上, 左上）<input id="R" placeholder="例：0,0,20,20"></label></div>
+<div id="steel">
+<label id="szl">サイズ<select id="size"></select></label>
+<label id="fbl">幅×厚<input id="fb" placeholder="例：50x6"></label>
+<label>長さ<input id="L" type="number" inputmode="decimal"></label></div>
+<label>穴（1行に「X,Y,径」。左下が基準）<textarea id="holes" rows="4" placeholder="50,25,14"></textarea></label>
+<p><button id="sv">保存</button> <button id="sh">画像を送る</button> <button id="nw">新規</button> <button id="dl">削除</button></p>
+<p id="msg" role="status"></p><div id="v"></div>
+<h2 style="font-size:16px">立体（青：正面・背面／緑：側面／橙：上面・下面）</h2>
+<label>左右に回す<input id="ya" type="range" min="-180" max="180" value="30"></label>
+<label>上下の角度<input id="pi" type="range" min="-60" max="60" value="25"></label>
+<div id="v3"></div><button id="s3">立体の画像を送る</button>
+<script>
+const $=i=>document.getElementById(i),K="genba-zu",F=["name","type","W","U","H","T","side","R","size","fb","L","holes"];
+const SZ={a:["25x25x3","30x30x3","40x40x3","40x40x5","50x50x4","50x50x6","65x65x6","75x75x6","75x75x9","90x90x10","100x100x10"],c:["75x40x5x7","100x50x5x7.5","125x65x6x8","150x75x6.5x10","150x75x9x12.5","200x80x7.5x11","200x90x8x13.5"]};
+let cur=null,kind="";
+const load=()=>{try{return JSON.parse(localStorage.getItem(K))||[]}catch(e){return[]}};
+const num=i=>+$(i).value||0;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function make(){
+ const t=$("type").value,p=t==="p";
+ $("plate").hidden=!p;$("steel").hidden=p;$("szl").hidden=!SZ[t];$("fbl").hidden=t!=="f";
+ if(SZ[t]&&kind!==t){$("size").innerHTML=SZ[t].map(x=>`<option>${x}</option>`).join("")}kind=t;
+ let W,H,U,sz=[];
+ if(p){W=num("W");H=num("H");U=num("U")||W}
+ else{sz=(t==="f"?$("fb").value:$("size").value).split(/[x×*]/i).map(Number);W=num("L");H=sz[0];U=W}
+ if(!(W>0&&H>0&&U>0))return fail("寸法を入力してください。");
+ const M=Math.max(W,U,H),z=M/32,dx=p&&$("side").value==="s"?(W-U)/2:0;
+ let o="";const Y=y=>H-y;
+ const line=(a,b,c,d,x="")=>o+=`<path d="M${a} ${b}L${c} ${d}" stroke="#000" fill="none" stroke-width="${z/12}" ${x}/>`;
+ const txt=(x,y,s,x2="")=>o+=`<text x="${x}" y="${y}" font-size="${z}" text-anchor="middle" ${x2}>${esc(s)}</text>`;
+ const dimH=(a,b,y,s)=>{line(a,y,b,y);line(a,y-z/2,a,y+z/2);line(b,y-z/2,b,y+z/2);txt((a+b)/2,y-z/4,s)};
+ const dimV=(a,b,x,s)=>{line(x,a,x,b);line(x-z/2,a,x+z/2,a);line(x-z/2,b,x+z/2,b);txt(x-z/4,(a+b)/2,s,`transform="rotate(-90 ${x-z/4} ${(a+b)/2})"`)};
+ const q=p?[[0,H],[W,H],[dx+U,0],[dx,0]]:[[0,H],[W,H],[W,0],[0,0]];
+ const rs=p?$("R").value.split(/[,、\s]+/).map(Number):[];
+ const c=q.map((v,i)=>{const unit=w=>{const x=w[0]-v[0],y=w[1]-v[1],n=Math.hypot(x,y);return[x/n,y/n,n]},a=unit(q[(i+3)%4]),b=unit(q[(i+1)%4]),r=rs[i]>0?rs[i]:0,
+  d=r/Math.tan(Math.acos(a[0]*b[0]+a[1]*b[1])/2);return{v,r,d,len:b[2],s:[v[0]+a[0]*d,v[1]+a[1]*d],e:[v[0]+b[0]*d,v[1]+b[1]*d]}});
+ if(c.some((k,i)=>k.d+c[(i+1)%4].d>k.len+.001))return fail("角Rが大きすぎます。");
+ const path=c.map((k,i)=>`${i?"L":"M"}${k.s}`+(k.r?`A${k.r} ${k.r} 0 0 0 ${k.e}`:"")).join("")+"Z";
+ o+=`<path d="${path}" fill="none" stroke="#000" stroke-width="${z/6}"/>`;
+ c.forEach(k=>{if(k.r)txt(k.v[0]+(k.v[0]<W/2?z*2:-z*2),k.v[1]+(k.v[1]<H/2?z*1.5:-z*.7),"R"+k.r)});
+ if(!p&&t!=="f"){const th=sz[2+(t==="c"?1:0)];(t==="c"?[th,H-th]:[H-th]).forEach(y=>line(0,y,W,y,`stroke-dasharray="${z/2}"`))}
+ dimH(0,W,H+z*2,p?W:"L="+W);if(p&&U!==W)dimH(dx,dx+U,-z,U);dimV(0,H,Math.min(0,dx)-z*1.5,H);
+ const hs=$("holes").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>l.split(/[,、\s]+/).map(Number));
+ if(hs.some(h=>h.length<3||h.some(isNaN)||h[0]<0||h[0]>Math.max(W,dx+U)||h[1]<0||h[1]>H))return fail("穴は「X,Y,径」で、外形の中に指定してください。");
+ let y=H+z*4;
+ hs.forEach(([x,hy,d],i)=>{o+=`<circle cx="${x}" cy="${Y(hy)}" r="${d/2}" fill="none" stroke="#000" stroke-width="${z/8}"/>`;line(x-d,Y(hy),x+d,Y(hy));line(x,Y(hy)-d,x,Y(hy)+d);txt(x+d/2+z/2,Y(hy)-d/2,i+1);
+  txt(W/2,y,`穴${i+1}：X=${x}　Y=${hy}　φ${d}`);y+=z*1.4});
+ txt(W/2,y,p?`板厚 t${num("T")||"（未入力）"}`:`${{a:"L",c:"[",f:"FB"}[t]}-${sz.join("×")}`);
+ txt(W/2,y+z*1.6,$("name").value||"無題");
+ const x0=Math.min(0,dx)-z*5,w=Math.max(W,dx+U,W/2+z*12)-x0+z*3,x1=Math.min(x0,W/2-z*12),ww=Math.max(w+x0-x1,W/2+z*12-x1),top=-z*3,hh=y+z*3-top;
+ $("v").innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x1} ${top} ${ww} ${hh}" width="1600" height="${Math.round(1600*hh/ww)}" font-family="sans-serif">${o}</svg>`;
+ cur=true;$("msg").textContent="";
+ if(p){const poly=[];c.forEach(k=>{if(!k.r){poly.push([k.v[0],H-k.v[1]]);return}
+   const m=[k.s[0]+k.e[0]-2*k.v[0],k.s[1]+k.e[1]-2*k.v[1]],n=Math.hypot(...m),h=Math.hypot(k.r,k.d)/n,o2=[k.v[0]+m[0]*h,k.v[1]+m[1]*h];
+   const a0=Math.atan2(k.s[1]-o2[1],k.s[0]-o2[0]);let da=Math.atan2(k.e[1]-o2[1],k.e[0]-o2[0])-a0;da=Math.atan2(Math.sin(da),Math.cos(da));
+   for(let j=0;j<=6;j++){const a=a0+da*j/6;poly.push([o2[0]+k.r*Math.cos(a),H-o2[1]-k.r*Math.sin(a)])}});
+  solid={poly,len:num("T")||6,map:(u,v,w)=>[u,v,w],hs}}
+ else{const A=sz[0],B=t==="f"?sz[1]:sz[1],tw=sz[2],tf=sz[3];
+  const poly=t==="f"?[[0,0],[sz[1],0],[sz[1],A],[0,A]]:t==="a"?[[0,0],[B,0],[B,tw],[tw,tw],[tw,A],[0,A]]:[[0,0],[B,0],[B,tf],[tw,tf],[tw,A-tf],[B,A-tf],[B,A],[0,A]];
+  if(!poly.flat().every(n=>n>=0))return fail("幅×厚を「50x6」の形で入力してください。");
+  solid={poly,len:W,map:(u,v,w)=>[w,v,u],hs}}
+ draw3();
+}
+let solid=null;
+function draw3(){
+ if(!solid){$("v3").innerHTML="";return}
+ const a=+$("ya").value*Math.PI/180,b=+$("pi").value*Math.PI/180;
+ const rot=([x,y,z])=>{const x1=x*Math.cos(a)+z*Math.sin(a),z1=z*Math.cos(a)-x*Math.sin(a);return[x1,-(y*Math.cos(b)+z1*Math.sin(b)),z1*Math.cos(b)-y*Math.sin(b)]};
+ const {len,map,hs}=solid;let P=solid.poly;
+ if(P.reduce((t,p,i)=>{const q=P[(i+1)%P.length];return t+p[0]*q[1]-q[0]*p[1]},0)<0)P=[...P].reverse();
+ const faces=[],add=(pts,n,cap)=>{if(rot(map(...n))[2]>=-1e-6)return;const w=map(...n).map(Math.abs),q=pts.map(p=>rot(map(...p)));
+  faces.push({q,cap,z:q.reduce((t,p)=>t+p[2],0)/q.length,c:w[2]>=w[0]&&w[2]>=w[1]?"#5b9bd5":w[0]>=w[1]?"#70ad47":"#f4b183"})};
+ P.forEach((p,i)=>{const q=P[(i+1)%P.length],du=q[0]-p[0],dv=q[1]-p[1],n=Math.hypot(du,dv);if(n>1e-6)add([[...p,0],[...q,0],[...q,len],[...p,len]],[dv/n,-du/n,0])});
+ add(P.map(p=>[...p,0]),[0,0,-1],1);add(P.map(p=>[...p,len]),[0,0,1],1);
+ faces.sort((x,y)=>(x.cap||0)-(y.cap||0)||y.z-x.z);
+ let o="";const xy=[];
+ const poly=(q,c)=>{q.forEach(p=>xy.push(p));o+=`<polygon points="${q.map(p=>p[0]+","+p[1]).join(" ")}" fill="${c}" stroke="#222" stroke-width="1" vector-effect="non-scaling-stroke"/>`};
+ faces.forEach(f=>poly(f.q,f.c));
+ if(rot([0,0,-1])[2]<0)hs.forEach(([x,y,d])=>poly([...Array(20)].map((_,i)=>rot([x+d/2*Math.cos(i/10*Math.PI),y+d/2*Math.sin(i/10*Math.PI),0])),"#333"));
+ const X=xy.map(p=>p[0]),Y=xy.map(p=>p[1]),m=(Math.max(...X)-Math.min(...X))*.05+5,w=Math.max(...X)-Math.min(...X)+2*m,h=Math.max(...Y)-Math.min(...Y)+2*m;
+ $("v3").innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${Math.min(...X)-m} ${Math.min(...Y)-m} ${w} ${h}" width="1600" height="${Math.round(1600*h/w)}">${o}</svg>`;
+}
+$("ya").oninput=$("pi").oninput=draw3;
+function fail(m){solid=null;draw3();cur=null;$("v").innerHTML="";$("msg").textContent=m}
+function list(id){const a=load();$("ls").innerHTML='<option value="">（新しい図面）</option>'+a.map(d=>`<option value="${d.id}">${esc(d.name||"無題")}</option>`).join("");$("ls").value=id||""}
+const store=a=>{try{localStorage.setItem(K,JSON.stringify(a));return true}catch(e){$("msg").textContent="保存できませんでした。";return false}};
+const clear=()=>{F.forEach(k=>{if(k!=="type"&&k!=="side"&&k!=="size")$(k).value=""});list();make()};
+$("sv").onclick=()=>{const id=$("ls").value||"z"+Date.now(),d={id};F.forEach(k=>d[k]=$(k).value);if(store([...load().filter(x=>x.id!==id),d])){list(id);$("msg").textContent="保存しました。"}};
+$("ls").onchange=()=>{const d=load().find(x=>x.id===$("ls").value);if(!d)return clear();$("type").value=d.type;kind="";make();F.forEach(k=>$(k).value=d[k]);make()};
+$("nw").onclick=clear;
+$("dl").onclick=()=>{const b=$("dl");if(!$("ls").value)return;if(b.textContent==="削除"){b.textContent="もう一度押すと削除";return}b.textContent="削除";if(store(load().filter(x=>x.id!==$("ls").value)))clear()};
+const send=id=>{const g=$(id).querySelector("svg");if(!cur||!g)return;const m=new Image();
+ m.onload=()=>{const c=document.createElement("canvas");c.width=m.width;c.height=m.height;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(m,0,0);
+  c.toBlob(async b=>{const f=new File([b],($("name").value||"図面").replace(/[\\/:*?"<>|]/g,"_")+".png",{type:"image/png"});
+   try{await navigator.share({files:[f]})}catch(e){if(e.name!=="AbortError")$("msg").textContent="送れませんでした。もう一度押してください。"}})};
+ m.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(g.outerHTML)};
+$("sh").onclick=()=>send("v");$("s3").onclick=()=>send("v3");
+F.forEach(k=>$(k).addEventListener("input",make));
+list();make();
+</script><hr><h2 style="font-size:17px">組立（部材を組み合わせる）</h2>
+<p>上で部材の寸法を入れ、位置と向きを指定して追加します。位置は部材の「左・下・手前の角」です。</p>
+<label>保存した組立<select id="as"></select></label><label>組立名<input id="an" placeholder="例：ターゲット板架台"></label>
+<div style="display:flex;gap:6px"><label>左から X<input id="ax" type="number" value="0"></label><label>下から Y<input id="ay" type="number" value="0"></label><label>手前から Z<input id="az" type="number" value="0"></label></div>
+<div style="display:flex;gap:6px"><label>前後に倒す<select id="rx"></select></label><label>左右に回す<select id="ry"></select></label><label>画面内で回す<select id="rz"></select></label></div>
+<p><button id="aa">この部材を追加</button> <button id="ad">この組立を削除</button></p><div id="ap"></div>
+<label>視点：左右<input id="vy" type="range" min="-180" max="180" value="30"></label><label>視点：上下<input id="vp" type="range" min="-60" max="60" value="25"></label>
+<div id="v4"></div><button id="s4">組立の画像を送る</button>
+<script>
+const AK="genba-asm";let asm={id:"",name:"",parts:[]};
+const all=()=>{try{return JSON.parse(localStorage.getItem(AK))||[]}catch(e){return[]}};
+["rx","ry","rz"].forEach(i=>$(i).innerHTML=[0,90,180,270].map(v=>`<option value="${v}">${v}°</option>`).join(""));
+const turn=(p,r)=>{let[x,y,z]=p;const f=(u,v,d)=>{const a=d*Math.PI/180,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a));return[u*c-v*s,u*s+v*c]};[y,z]=f(y,z,r[0]);[z,x]=f(z,x,r[1]);[x,y]=f(x,y,r[2]);return[x,y,z]};
+function faces(part){
+ let P=part.poly;if(P.reduce((t,p,i)=>{const q=P[(i+1)%P.length];return t+p[0]*q[1]-q[0]*p[1]},0)<0)P=[...P].reverse();
+ const m=(u,v,w)=>part.flip?[w,v,u]:[u,v,w],L=part.len,N=Math.min(40,Math.max(1,Math.ceil(L/50)));
+ const pts=[];P.forEach(p=>[0,L].forEach(w=>pts.push(turn(m(p[0],p[1],w),part.r))));
+ const off=[0,1,2].map(i=>part.at[i]-Math.min(...pts.map(p=>p[i])));
+ const W=p=>turn(m(...p),part.r).map((v,i)=>v+off[i]),out=[];
+ P.forEach((p,i)=>{const q=P[(i+1)%P.length],du=q[0]-p[0],dv=q[1]-p[1],n=Math.hypot(du,dv);if(n<1e-6)return;
+  for(let k=0;k<N;k++){const a=L*k/N,b=L*(k+1)/N,v=[W([...p,a]),W([...q,a]),W([...q,b]),W([...p,b])],e=[[v[0],v[3]],[v[1],v[2]]];if(!k)e.push([v[0],v[1]]);if(k===N-1)e.push([v[3],v[2]]);
+   out.push({v,e,n:turn(m(dv/n,-du/n,0),part.r)})}});
+ [[0,-1],[L,1]].forEach(([w,s])=>{const v=P.map(p=>W([...p,w]));out.push({v,e:v.map((a,i)=>[a,v[(i+1)%v.length]]),n:turn(m(0,0,s),part.r),
+  holes:(part.flip?0:w===0)?part.hs.map(([x,y,d])=>[...Array(16)].map((_,i)=>W([x+d/2*Math.cos(i/8*Math.PI),y+d/2*Math.sin(i/8*Math.PI),0]))):[]})});
+ if(part.flip&&part.hs.length){const f=[0,0,-1];out.push({v:part.hs.map(([x,y])=>W([0,y,x])),e:[],n:turn(f,part.r),only:1,holes:part.hs.map(([x,y,d])=>[...Array(16)].map((_,i)=>W([0,y+d/2*Math.sin(i/8*Math.PI),x+d/2*Math.cos(i/8*Math.PI)])))})}
+ return out;
+}
+function drawA(){
+ const a=+$("vy").value*Math.PI/180,b=+$("vp").value*Math.PI/180;
+ const rot=([x,y,z])=>{const x1=x*Math.cos(a)+z*Math.sin(a),z1=z*Math.cos(a)-x*Math.sin(a);return[x1,-(y*Math.cos(b)+z1*Math.sin(b)),z1*Math.cos(b)-y*Math.sin(b)]};
+ const list=asm.parts.flatMap(faces).filter(f=>rot(f.n)[2]<-1e-6).map(f=>{const q=f.v.map(rot);return{...f,q,z:q.reduce((t,p)=>t+p[2],0)/q.length-(f.only?1:0)}}).sort((x,y)=>y.z-x.z);
+ if(!list.length){$("v4").innerHTML="";return}
+ let o="";const xy=[],S=q=>q.map(p=>p[0]+","+p[1]).join(" ");
+ list.forEach(f=>{if(!f.only){const n=f.n.map(Math.abs),c=n[2]>=n[0]&&n[2]>=n[1]?"#5b9bd5":n[0]>=n[1]?"#70ad47":"#f4b183";xy.push(...f.q);
+   o+=`<polygon points="${S(f.q)}" fill="${c}" stroke="${c}" stroke-width=".5" vector-effect="non-scaling-stroke"/>`;
+   f.e.forEach(e=>o+=`<polyline points="${S(e.map(rot))}" fill="none" stroke="#222" stroke-width="1" vector-effect="non-scaling-stroke"/>`)}
+  (f.holes||[]).forEach(h=>o+=`<polygon points="${S(h.map(rot))}" fill="#333"/>`)});
+ const X=xy.map(p=>p[0]),Y=xy.map(p=>p[1]),x0=Math.min(...X),y0=Math.min(...Y),mg=(Math.max(...X)-x0)*.05+5,w=Math.max(...X)-x0+2*mg,h=Math.max(...Y)-y0+2*mg;
+ $("v4").innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0-mg} ${y0-mg} ${w} ${h}" width="1600" height="${Math.round(1600*h/w)}">${o}</svg>`;
+}
+function keepA(){
+ asm.name=$("an").value||"無題の組立";asm.id=asm.id||"a"+Date.now();
+ try{localStorage.setItem(AK,JSON.stringify([...all().filter(x=>x.id!==asm.id),asm]))}catch(e){$("msg").textContent="組立を保存できませんでした。"}
+ showA();
+}
+function showA(){
+ $("as").innerHTML='<option value="">（新しい組立）</option>'+all().map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");$("as").value=asm.id;$("an").value=asm.name;
+ $("ap").textContent="";asm.parts.forEach((p,i)=>{const d=document.createElement("p"),t=document.createElement("span"),e=document.createElement("button"),x=document.createElement("button");
+  t.textContent=`${i+1}. ${p.label}　位置(${p.at})　向き(${p.r}) `;e.textContent="上の位置・向きに変更";x.textContent="外す";
+  e.onclick=()=>{Object.assign(p,place());keepA()};x.onclick=()=>{asm.parts.splice(i,1);keepA()};d.append(t,e," ",x);$("ap").append(d)});
+ drawA();
+}
+const place=()=>({at:["ax","ay","az"].map(num),r:["rx","ry","rz"].map(num)});
+$("aa").onclick=()=>{if(!solid){$("ap").textContent="先に上で部材の寸法を入れてください。";return}
+ const t=$("type").value,label=($("name").value||{p:"板",a:"アングル",c:"チャンネル",f:"平鋼"}[t])+(t==="p"?` ${num("W")}x${num("H")}`:` ${t==="f"?$("fb").value:$("size").value} L${num("L")}`);
+ asm.parts.push({label,poly:solid.poly,len:solid.len,flip:t!=="p",hs:solid.hs,...place()});keepA()};
+$("as").onchange=()=>{asm=all().find(x=>x.id===$("as").value)||{id:"",name:"",parts:[]};showA()};
+$("an").onchange=()=>{if(asm.parts.length)keepA()};
+$("ad").onclick=()=>{const b=$("ad");if(!asm.id)return;if(b.textContent!=="もう一度押すと削除"){b.textContent="もう一度押すと削除";return}b.textContent="この組立を削除";
+ try{localStorage.setItem(AK,JSON.stringify(all().filter(x=>x.id!==asm.id)))}catch(e){}asm={id:"",name:"",parts:[]};showA()};
+$("vy").oninput=$("vp").oninput=drawA;
+$("s4").onclick=()=>{cur=true;send("v4")};
+showA();
+</script>
+</body></html>
