@@ -1,0 +1,80 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>KY例</title>
+<style>
+:root{color-scheme:light dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:auto;padding:12px}
+select,button{font:inherit;padding:10px}select{width:100%;margin-top:8px}
+label{display:flex;gap:10px;border-bottom:1px solid #999;padding:10px 0}input{width:24px;height:24px;flex:none}small{display:block}
+</style></head><body>
+<a href="index.html">← 戻る</a>
+<select id="s" aria-label="作業の種類"></select><div id="l"></div>
+<p><button id="c">選んだ項目をコピー</button> <span id="m" role="status"></span></p>
+<script>
+const D={
+"資材搬入・荷上げ":`荷を持ち上げて腰を痛める|重い物は2人で持ち、膝を使う
+台車の荷が崩れて足に当たる|積み過ぎず固縛する
+通路の段差で台車が傾く|経路を事前に確認し2人で押す
+長尺物が人や設備に当たる|前後に人を付けて声を掛ける
+エレベーターの扉に挟まれる|扉を確実に保持してから出し入れする
+積載超過で停止する|積載荷重を確認し分けて運ぶ
+置いた資材につまずく|指定場所にまとめて区画する
+資材が倒れて足を挟む|寝かせるか倒れ止めをする
+手を荷と壁の間に挟む|持つ位置と置く位置を決めて合図する
+角やバリで手を切る|革手袋を着用しバリを確認する`,
+"炉上・高温作業":`熱中症になる|こまめに水分と塩分を取り交代で休む
+高温部に触れて火傷する|耐熱手袋と長袖を着用する
+靴底や立馬の足元が熱で傷む|下駄を履かせ、足元を確認する
+開口部を踏み抜く|作業前に金網付き蓋を置く
+工具や部品を開口部に落とす|蓋を掛け、工具は落下防止をする
+熱風やガスを浴びる|開口部を覗き込まず、警報器を携帯する
+粉じんが目に入る|保護メガネと防じんマスクを着用する
+配線やホースが熱で損傷する|高温部を避けて引き回す
+体調不良に気付くのが遅れる|2人以上で作業し声を掛け合う
+急な異常で退避が遅れる|退避経路と連絡方法を全員で確認する`,
+"ボルト脱着・架台交換":`固着ボルトが急に緩み手をぶつける|体勢を整え、手の逃げ場を確保する
+外した架台が落下して足に当たる|支えながら最後のボルトを外す
+部材の間に指を挟む|合図して動かし、指を入れない
+インパクトに手袋が巻き込まれる|回転部に手を近づけない
+ソケットが飛ぶ|適合品をピンで固定する
+ボルトやワッシャーを落とす|受け皿や袋を使う
+無理な姿勢で腰や肩を痛める|足場の位置を調整して正面で作業する
+締め忘れで部品が脱落する|締付け後にマーキングして2人で確認する
+取付位置を間違える|外す前に寸法を取り合いマークを付ける
+残圧や通電で急に動く|札掛と停止を確認してから着手する`,
+"立馬・足場作業":`立馬が傾いて転落する|水平な場所に置き、4点の接地を確認する
+開き止め忘れで脚が開く|開き止めを掛けてから乗る
+天板に立ってバランスを崩す|天板には立たない
+身を乗り出して転倒する|面倒でも立馬を移動する
+昇降時に足を踏み外す|両手を空け、背を向けずに降りる
+工具を持って昇り落とす|腰袋に入れるか手渡しする
+下の人に物が落ちる|下を区画し立入りを止める
+足元の資材に引っ掛かる|周囲を片付けてから作業する
+部材の破損で倒れる|使用前に点検する
+反力で体があおられる|足場の安定を確かめ、力を掛ける向きを考える`,
+"溶接・溶断":`火花で可燃物が燃える|周囲を片付け、養生し消火器を置く
+残り火から後で出火する|終了後も監視して確認する
+感電する|アース、ホルダー、濡れを点検する
+アーク光で目を痛める|遮光面を使い、周囲に衝立を置く
+スパッタで火傷する|革手袋、前掛け、足カバーを着用する
+ヒュームを吸い込む|換気し、防じんマスクを着用する
+下階に火花が落ちる|防炎シートを敷き監視人を置く
+ガスが漏れて引火する|ホースと接続部を点検し逆火防止器を使う
+熱い母材に触れる|高温表示をして素手で触らない
+ケーブルにつまずく|通路を避けて配線する`,
+"グラインダー・切断":`砥石が割れて飛ぶ|点検と試運転をし、カバーを外さない
+キックバックで切創する|両手で持ち、刃を挟ませない
+切粉が目に入る|保護メガネと顔面保護具を使う
+火花で発火する|可燃物を除き、火気の許可を確認する
+切り落とした材が足に当たる|落ちる側を支える
+材料が動いて刃が噛む|クランプで固定する
+停止前の刃に触れる|完全に止まってから置く
+不意に起動する|交換時は電源やバッテリーを外す
+コードを切って感電する|刃の進む方向から離す
+騒音で合図が聞こえない|耳栓を使い、手の合図を決める`};
+const $=i=>document.getElementById(i);
+Object.keys(D).forEach(k=>$("s").add(new Option(k)));
+function draw(){$("m").textContent="";$("l").textContent="";D[$("s").value].split("\n").forEach(t=>{const [a,b]=t.split("|"),l=document.createElement("label"),c=document.createElement("input"),d=document.createElement("div"),s=document.createElement("small");c.type="checkbox";c.value=`危険：${a}\n対策：${b}`;d.textContent=a;s.textContent="→ "+b;d.append(s);l.append(c,d);$("l").append(l)})}
+$("s").onchange=draw;draw();
+$("c").onclick=async()=>{const v=[...document.querySelectorAll("#l input:checked")].map(c=>c.value);if(!v.length){$("m").textContent="項目を選んでください。";return}
+ try{await navigator.clipboard.writeText(v.join("\n"));$("m").textContent="コピーしました。"}catch(e){$("m").textContent="コピーできませんでした。"}};
+</script></body></html>
